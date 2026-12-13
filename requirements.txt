@@ -1,0 +1,6 @@
+# HNS TV website ke liye zaroori Python libraries
+#   pip install -r requirements.txt
+Flask>=3.0
+
+# Sirf internet par host karne ke liye (Linux servers). Windows par zaroorat nahi.
+gunicorn>=22.0; platform_system != "Windows"

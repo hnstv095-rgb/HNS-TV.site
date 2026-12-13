@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ur">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin Panel ┃ HNS TV</title>
+  {% set logo = logo_url or url_for('static', filename='images/logo.svg') %}
+  <link rel="icon" href="{{ logo }}">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="admin-body">
+  <header class="admin-header pattern">
+    <div class="container admin-header-inner">
+      <a href="/" class="logo on-dark">
+        <img src="{{ logo }}" alt="HNS TV" class="logo-img" referrerpolicy="no-referrer">
+        <span class="logo-text"><span class="logo-h">H</span><span class="logo-n">N</span><span class="logo-s">S</span></span>
+        <span class="logo-tv">TV</span>
+      </a>
+      <span class="admin-badge">Admin Panel</span>
+      <nav class="admin-nav">
+        <a href="/" class="btn btn-ghost">Website</a>
+        {% if logged_in %}<a href="{{ url_for('admin_logout') }}" class="btn btn-ghost">Logout</a>{% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="container admin-main">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% if not logged_in %}
+      <!-- ============ LOGIN ============ -->
+      <form method="post" class="card admin-login">
+        <h1>🔐 Admin Login</h1>
+        <p class="muted">Sawalat ke jawab dene aur YouTube data refresh karne ke liye password likhein.</p>
+        <input type="password" name="password" placeholder="Password" required autofocus class="input">
+        <button type="submit" class="btn btn-navy btn-lg">Login</button>
+        <p class="muted small">Default password: <code>hnstv123</code> — <code>app.py</code> mein <code>ADMIN_PASSWORD</code> badal kar apna password rakhein.</p>
+      </form>
+    {% else %}
+      {% if default_password %}
+        <div class="alert alert-warn">⚠️ Aap default password (<code>hnstv123</code>) use kar rahe hain. Website internet par daalne se pehle <code>app.py</code> mein <code>ADMIN_PASSWORD</code> zaroor badlein.</div>
+      {% endif %}
+
+      <!-- ============ STATS ============ -->
+      <section class="admin-stats">
+        <div class="card admin-stat"><b>{{ videos_count }}</b><span>Videos</span></div>
+        <div class="card admin-stat"><b>{{ series_count }}</b><span>Series</span></div>
+        <div class="card admin-stat"><b>{{ stats.total }}</b><span>Kul Sawalat</span></div>
+        <div class="card admin-stat highlight"><b>{{ stats.pending }}</b><span>Jawab baaqi</span></div>
+      </section>
+
+      <!-- ============ YOUTUBE DATA ============ -->
+      <section class="card admin-panel">
+        <div class="admin-panel-head">
+          <div>
+            <h2>📺 YouTube Data</h2>
+            <p class="muted small">Aakhri poora update: <b>{{ generated_at }}</b> (UTC). Nayi videos har {{ rss_minutes }} minute mein khud aa jati hain.</p>
+          </div>
+          <form method="post" action="{{ url_for('admin_refresh') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button class="btn btn-red" {% if refreshing %}disabled{% endif %}>
+              {% if refreshing %}⏳ Refresh ho raha hai…{% else %}🔄 Abhi Poora Refresh Karein{% endif %}
+            </button>
+          </form>
+        </div>
+        {% if last_error %}<p class="alert alert-error small">{{ last_error }}</p>{% endif %}
+      </section>
+
+      <!-- ============ PAID COURSES / EASYPaisa ============ -->
+      <section class="card admin-panel" id="payments">
+        <h2>🔒 Paid Videos — Easypaisa receipts</h2>
+        <p class="muted small">Rs. 2,250 per playlist • 03442572441 • Verify the transaction in your Easypaisa account before approving.</p>
+        <form method="post" action="{{ url_for('upload_merchant_qr') }}" enctype="multipart/form-data" class="mt-6">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <label for="merchant-qr"><b>Official Easypaisa QR</b> — Easypaisa → Scan code → Receive Money → Share QR</label>
+          <div class="actions mt-6"><input id="merchant-qr" type="file" name="qr" accept="image/png,image/jpeg" required><button class="btn btn-navy">Upload QR</button></div>
+          {% if merchant_qr %}<img src="{{ merchant_qr }}" alt="Official Easypaisa QR" style="width:140px;height:140px;object-fit:contain;margin-top:12px">{% endif %}
+          <p class="muted small mt-6">Without an uploaded merchant QR, the website shows a number-only QR (not a scan-to-pay QR).</p>
+        </form>
+        <div class="mt-8">
+          {% for o in paid_orders %}
+          <article class="card admin-q" style="margin-top:12px">
+            <div><b>{{ o.name }}</b><p class="muted small">{{ o.email }}</p><p>{{ o.course_slug }}</p><p><b>Rs. {{ o.amount }}</b> • {{ o.status }}</p></div>
+            <div><p>Txn: <code>{{ o.transaction_id }}</code></p><p>Sender: {{ o.sender_number }}</p><p class="muted small">{{ o.created_at }} • {{ o.id }}</p>
+              {% if o.status == 'pending' %}<form method="post" action="{{ url_for('review_paid_order', order_id=o.id) }}" class="actions mt-6">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn-navy" name="action" value="approve">Approve & grant access</button><button class="btn btn-red" name="action" value="reject">Reject</button>
+              </form>{% endif %}
+            </div>
+          </article>
+          {% else %}<p class="muted mt-6">No payment receipts yet.</p>{% endfor %}
+        </div>
+        <p class="muted small mt-6">Private YouTube videos need an invitation to the buyer's Google email. Unlisted videos can be opened by playlist link.</p>
+      </section>
+
+      <!-- ============ QUESTIONS ============ -->
+      <section class="admin-section">
+        <div class="admin-panel-head">
+          <h2>💬 Sawalat ({{ questions|length }})</h2>
+          <div class="pills">
+            <a href="{{ url_for('admin', show='pending') }}" class="pill {% if show == 'pending' %}active{% endif %}">Jawab baaqi</a>
+            <a href="{{ url_for('admin', show='all') }}" class="pill {% if show == 'all' %}active{% endif %}">Sab sawalat</a>
+          </div>
+        </div>
+
+        {% for q in questions %}
+          <article class="card admin-q">
+            <a class="admin-q-video" href="{{ ('/shorts?v=' ~ q.video_id) if q.video_kind == 'short' else ('/watch/' ~ q.video_id) }}" target="_blank" rel="noopener">
+              <img src="https://i.ytimg.com/vi/{{ q.video_id }}/mqdefault.jpg" alt="" loading="lazy">
+              <span dir="auto">{{ q.video_title }}</span>
+            </a>
+            <div class="admin-q-body">
+              <p class="qa-head"><b>{{ q.name }}</b> <span class="muted small">• {{ q.created_at[:16]|replace('T', ' ') }}</span>
+                {% if q.answer %}<span class="tag tag-green">Jawab diya gaya</span>{% else %}<span class="tag tag-red">Jawab baaqi</span>{% endif %}</p>
+              <p class="qa-text" dir="auto">{{ q.question }}</p>
+              <form method="post" action="{{ url_for('admin_answer', qid=q.id) }}" class="admin-answer">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="show" value="{{ show }}">
+                <textarea name="answer" rows="3" dir="auto" class="input" placeholder="Jawab likhein… / جواب لکھیں">{{ q.answer }}</textarea>
+                <button class="btn btn-navy">{% if q.answer %}Jawab Update Karein{% else %}Jawab Bhejein{% endif %}</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_delete', qid=q.id) }}" onsubmit="return confirm('Yeh sawal delete kar dein?')">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="show" value="{{ show }}">
+                <button class="btn btn-soft btn-sm">🗑 Delete</button>
+              </form>
+            </div>
+          </article>
+        {% else %}
+          <div class="empty">
+            <div class="empty-icon">✅</div>
+            <h3>Koi sawal baaqi nahi</h3>
+            <p>Jab log website par kisi video ke neeche sawal poochenge, woh yahan nazar aayenge.</p>
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>
